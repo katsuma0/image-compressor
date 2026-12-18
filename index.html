@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image compressor</title>
+<meta name="description" content="Compress an image to a target file size in your browser, keeping its format.">
+<link rel="stylesheet" href="katsuma-theme.css">
+<style>
+  .drop {
+    display: block;
+    border: 1px dashed var(--rule);
+    border-radius: 8px;
+    padding: 2rem 1rem;
+    text-align: center;
+    cursor: pointer;
+    color: var(--ink-2);
+    margin: 0;
+  }
+  .drop:hover, .drop.over { border-color: var(--link); background: var(--wash); }
+  .drop strong { color: var(--ink); font-weight: 600; }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+  .row { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end; }
+  .row > div { display: flex; flex-direction: column; }
+  #target { width: 7rem; }
+  .presets { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+  .presets button { padding: 4px 10px; font-size: 0.875rem; }
+  .check { display: flex; gap: 0.5rem; align-items: center; color: var(--ink); font-size: 0.9375rem; margin: 1rem 0 0; }
+
+  .actions { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.25rem; }
+  #status { min-height: 1.65em; margin-top: 1rem; }
+  #status.error { color: var(--ink); }
+
+  .previews { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+  @media (max-width: 34rem) { .previews { grid-template-columns: 1fr; } }
+  figure { margin: 0; }
+  figure img {
+    display: block;
+    width: 100%;
+    max-height: 22rem;
+    object-fit: contain;
+    background: var(--wash);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+  }
+  figcaption { font-size: 0.875rem; color: var(--ink-2); margin-top: 0.35rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <a href="https://katsuma.ca">Home</a>
+    <nav>
+      <a href="./" aria-current="page">Image compressor</a>
+      <a href="https://github.com/katsuma0/image-compressor">Source</a>
+    </nav>
+  </header>
+
+  <h1>Image compressor</h1>
+  <p class="muted">Get an image under a size limit without changing its format. Everything runs in your browser; nothing is uploaded.</p>
+
+  <h2>Image</h2>
+  <label class="drop" id="drop" for="file">
+    <input type="file" id="file" accept="image/*">
+    <strong>Choose an image</strong>, drop one here, or paste with <kbd>Ctrl</kbd>/<kbd>⌘</kbd>&nbsp;+&nbsp;<kbd>V</kbd>
+    <span id="picked" class="muted" style="display:block;margin-top:0.5rem"></span>
+  </label>
+  <div class="actions">
+    <button type="button" class="quiet" id="pasteBtn">Paste from clipboard</button>
+  </div>
+
+  <h2>Target size</h2>
+  <div class="row">
+    <div>
+      <label for="target">Under</label>
+      <input type="number" id="target" min="1" step="any" value="1" inputmode="decimal">
+    </div>
+    <div>
+      <label for="unit">Unit</label>
+      <select id="unit">
+        <option value="1000">KB</option>
+        <option value="1000000" selected>MB</option>
+      </select>
+    </div>
+  </div>
+  <div class="presets" id="presets">
+    <button type="button" class="quiet" data-bytes="100000">100 KB</button>
+    <button type="button" class="quiet" data-bytes="250000">250 KB</button>
+    <button type="button" class="quiet" data-bytes="500000">500 KB</button>
+    <button type="button" class="quiet" data-bytes="1000000">1 MB</button>
+    <button type="button" class="quiet" data-bytes="2000000">2 MB</button>
+    <button type="button" class="quiet" data-bytes="5000000">5 MB</button>
+  </div>
+  <label class="check"><input type="checkbox" id="allowResize" checked> Shrink the dimensions if quality alone isn't enough</label>
+
+  <div class="actions">
+    <button type="button" class="primary" id="go" disabled>Compress</button>
+  </div>
+  <p id="status" class="muted" role="status" aria-live="polite"></p>
+
+  <section id="result" hidden>
+    <h2>Result</h2>
+    <table>
+      <thead><tr><th></th><th class="num">Size</th><th class="num">Dimensions</th><th class="num">Format</th></tr></thead>
+      <tbody>
+        <tr><td>Original</td><td class="num" id="origSize"></td><td class="num" id="origDim"></td><td class="num" id="origFmt"></td></tr>
+        <tr><td>Compressed</td><td class="num" id="outSize"></td><td class="num" id="outDim"></td><td class="num" id="outFmt"></td></tr>
+      </tbody>
+    </table>
+    <p class="muted" id="note" style="margin-top:0.75rem"></p>
+    <div class="actions">
+      <a class="button primary" id="download" download>Download</a>
+      <button type="button" class="quiet" id="shareBtn" hidden>Share</button>
+    </div>
+    <div class="previews">
+      <figure><img id="origImg" alt="Original image"><figcaption>Original</figcaption></figure>
+      <figure><img id="outImg" alt="Compressed image"><figcaption>Compressed</figcaption></figure>
+    </div>
+  </section>
+
+  <footer>
+    Sizes use 1 KB = 1,000 bytes and 1 MB = 1,000,000 bytes, so a file under "1 MB" here also passes limits that count 1 MB as 1,048,576 bytes.
+    JPEG, WebP and AVIF are compressed by lowering quality. PNG is lossless, so it is shrunk in dimensions instead.
+    Formats a browser can't save (GIF, HEIC, BMP) come out as JPEG. Metadata such as location is removed.
+  </footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
